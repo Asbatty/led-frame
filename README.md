@@ -88,6 +88,11 @@ ESP32 HUB75 LED MATRIX PANEL DMA Display, Adafruit GFX, PubSubClient, ArduinoJso
 - **Weather data** (published by Home Assistant, retained) on `ledframe/weather`:
   `{"cond":"rainy","temp":61,"hi":66,"lo":52,"rain_soon":true,"rain_in":30}`; `cond` uses Home
   Assistant's weather states (`sunny`, `rainy`, `windy`, …).
+- **Scores** (retained) on `ledframe/scores`: up to 4 games,
+  `[{"a":"GB","h":"CHI","as":"24","hs":"17","ac":"#ffb612","hc":"#c83803","s":"i","d":"4:21 - 3rd","x":1797456000}]`;
+  `s` is `p` (not started), `i` (in play) or `f` (final); a game drops off after `x` (epoch seconds).
+- **Kitchen timers** (retained) on `ledframe/timers`: up to 3, `[{"n":"Simmer","e":1797456000,"t":1200}]`
+  (name, end time, total seconds). The last 5 minutes stay on screen.
 
 ## Tuning and debugging (local network)
 

@@ -262,6 +262,76 @@ void drawArt() {
   }
 }
 
+// ---------- Scores of followed teams ----------
+int liveGames(int* idx) {
+  int n = 0;
+  uint32_t now = time(nullptr);
+  for (int i = 0; i < L.gameCount; i++) if (!timeValid() || L.games[i].expires > now) idx[n++] = i;
+  return n;
+}
+
+void drawScoreRow(int y, const String& abbr, const String& score, uint32_t team, char state, bool ahead) {
+  canvas.fillRect(0, y, 3, 10, c565(team));
+  uint32_t c = state == 'f' && !ahead ? 0x707070 : 0xFFFFFF;  // the loser is dimmed at the end
+  drawText(6, y, abbr, c, 2);
+  if (state == 'p') return;
+  drawText(PANEL_W - 1 - textWidth(score, 2), y, score, ahead ? 0xFFC478 : c, 2);
+}
+
+void drawScores() {
+  int idx[MAX_GAMES], n = liveGames(idx);
+  Game g;
+  if (n) g = L.games[idx[(frameMs / 10000) % n]];  // several games: 10 seconds each
+  else if (previewing) {
+    g.away = "GB"; g.home = "CHI"; g.awayScore = "24"; g.homeScore = "17"; g.detail = "4:21 - 3RD";
+    g.awayColor = 0xFFB612; g.homeColor = 0xC83803; g.state = 'i';
+  } else {
+    drawTextCentered(13, "NO GAMES NOW", 0x606060);
+    return;
+  }
+  int a = g.awayScore.toInt(), h = g.homeScore.toInt();
+  drawScoreRow(1, g.away, g.awayScore, g.awayColor, g.state, a > h);
+  drawScoreRow(13, g.home, g.homeScore, g.homeColor, g.state, h > a);
+  drawTextCentered(26, g.detail, g.state == 'i' ? 0x30FF60 : 0x00BEC8);
+}
+
+// ---------- Kitchen timers (started from a recipe on the tablet) ----------
+static const uint32_t TIMER_LINGER = 60;   // seconds "DONE" stays if Home Assistant goes quiet
+static const uint32_t TIMER_HOLD = 300;    // the last 5 minutes stay on screen instead of rotating
+
+// Seconds left on the timer that ends first; LONG_MIN when none is running.
+long soonestTimer() {
+  long best = LONG_MIN;
+  if (!timeValid()) return best;
+  for (int i = 0; i < L.timerCount; i++) {
+    long left = (long)L.timers[i].end - (long)time(nullptr);
+    if (left > -(long)TIMER_LINGER && (best == LONG_MIN || left < best)) best = left;
+  }
+  return best;
+}
+
+void drawTimer() {
+  int idx[MAX_TIMERS], n = 0;
+  uint32_t now = time(nullptr);
+  if (timeValid())
+    for (int i = 0; i < L.timerCount; i++) if (L.timers[i].end + TIMER_LINGER > now) idx[n++] = i;
+  KitchenTimer t;
+  if (n) t = L.timers[idx[(frameMs / 5000) % n]];  // several timers: 5 seconds each
+  else if (previewing) { t.name = "SIMMER"; t.total = 1200; t.end = now + 754; }
+  else { drawTextCentered(13, "NO TIMER", 0x606060); return; }
+
+  drawTextCentered(2, upper(t.name).substring(0, 15), 0xFFB060);
+  long left = (long)t.end - (long)now;
+  if (left <= 0) { drawTextCentered(11, "DONE", COLOR_RAINBOW, 2); return; }
+  char b[12];
+  if (left >= 3600) snprintf(b, sizeof b, "%ld:%02ld:%02ld", left / 3600, left / 60 % 60, left % 60);
+  else snprintf(b, sizeof b, "%ld:%02ld", left / 60, left % 60);
+  uint32_t col = left <= 10 ? 0xFF3030 : left <= 60 ? 0xFFAA00 : 0xFFFFFF;
+  drawTextCentered(11, b, col, 2);
+  int fill = t.total ? constrain((long)(56 * (int64_t)left / t.total), 0L, 56L) : 0;
+  for (int x = 0; x < 56; x++) canvas.drawFastVLine(4 + x, 26, 2, x < fill ? c565(0x00C88C) : c565(0x303030));
+}
+
 // ---------- Alerts (from Home Assistant notify or the phone page) ----------
 void showAlert(const String& text, const String& icon, uint32_t color, uint32_t seconds) {
   L.alertText = upper(text);
@@ -310,6 +380,8 @@ bool drawFace(uint8_t s, uint32_t el) {
     case SCR_MESSAGE: return drawMessage(el);
     case SCR_COUNTDOWN: drawCountdown(); return false;
     case SCR_BASIL: drawBasil(); return false;
+    case SCR_SCORES: drawScores(); return false;
+    case SCR_TIMER: drawTimer(); return false;
     case SCR_WEATHER:
       if (L.haveWeather || wxDemo) drawWeather();
       else if (previewing) drawWeatherScene("sunny", F.wxTemp ? "72\xC2\xB0" : "");
@@ -327,6 +399,8 @@ bool screenAvailable(uint8_t s) {
     case SCR_COUNTDOWN: return countdownDays() != LONG_MIN;
     case SCR_BASIL: return L.basilDays >= 0 && L.basilDays < 10;
     case SCR_WEATHER: return L.haveWeather || wxDemo;
+    case SCR_SCORES: { int idx[MAX_GAMES]; return liveGames(idx) > 0; }
+    case SCR_TIMER: return soonestTimer() != LONG_MIN;
     default: return true;
   }
 }
@@ -358,11 +432,19 @@ void renderFrame() {
     if (want >= 0 && want != curScreen) showScreen(want);
   }
 
+  // A kitchen timer about to finish stays on screen until it's done
+  bool hold = false;
+  if (S.mode == MODE_AUTO && F.cfg[SCR_TIMER].enabled) {
+    long left = soonestTimer();
+    hold = left != LONG_MIN && left <= (long)TIMER_HOLD;
+    if (hold && curScreen != SCR_TIMER) showScreen(SCR_TIMER);
+  }
+
   uint32_t el = frameMs - screenStart;
   bool done = drawFace(curScreen, el);
   if (done && S.mode != MODE_AUTO) { screenStart = frameMs; done = false; }  // pinned message loops
 
-  if (S.mode == MODE_AUTO && (done || el > F.cfg[curScreen].dur * 1000UL || !inRotation(curScreen)))
+  if (S.mode == MODE_AUTO && !hold && (done || el > F.cfg[curScreen].dur * 1000UL || !inRotation(curScreen)))
     nextInRotation();
 }
 

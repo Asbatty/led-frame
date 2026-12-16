@@ -79,7 +79,7 @@ footer a{color:var(--ac2)}
 
 <h2>Rotation order</h2>
 <div class="list" id="order"></div>
-<p class="note">Rotation skips faces that have nothing to show (no message, no countdown set, Basil above 10 days).</p>
+<p class="note">Rotation skips faces that have nothing to show (no message, no countdown set, Basil above 10 days, no game, no timer).</p>
 
 <h2>Panel</h2>
 <div class="row"><button id="flip">Flip upside down</button><span class="sub" id="flipv"></span></div>
@@ -94,8 +94,8 @@ const OPTS={
  weather:[["wxTemp","Show temperature","toggle"]],
  message:[["msgHours","Show message for","choice",["1 hour","2 hours","4 hours","Until changed"]],["msgSpeed","Scroll speed","choice",["Slow","Normal","Fast"]]],
  art:[["artPalette","Palette","choice",["Ocean","Sunset","Forest","Rainbow"]],["artClock","Show clock","toggle"]],
- countdown:[],basil:[]};
-const NOTES={message:"Messages come from Home Assistant's message bank (e.g. welcome home) or from here, and leave the rotation once they're older than the time below.",weather:"A stick figure acts out the weather Home Assistant sends.",basil:"Joins the rotation only when Basil has under 10 days of food left.",art:"Slow colour waves, a calm screen for the evening."};
+ countdown:[],basil:[],scores:[],timer:[]};
+const NOTES={message:"Messages come from Home Assistant's message bank (e.g. welcome home) or from here, and leave the rotation once they're older than the time below.",weather:"A stick figure acts out the weather Home Assistant sends.",basil:"Joins the rotation only when Basil has under 10 days of food left.",scores:"Games of the teams picked on the Teams page in Home Assistant: today's start time, the live score, then the final for 3 hours.",timer:"Kitchen timers started from a recipe on the tablet. The last 5 minutes stay on screen.",art:"Slow colour waves, a calm screen for the evening."};
 const COLS=[["Rainbow","conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"],["White","#fff"],["Pink","#ff3c8c"],["Cyan","#00c8ff"],["Amber","#ffaa00"],["Green","#30ff60"],["Red","#ff2020"]];
 const $=id=>document.getElementById(id);
 let st=null,sel=null,msgColor=null,busy=false,thumbs={},draft={},detailFor=null;

@@ -4,14 +4,14 @@
 #include <ArduinoJson.h>
 
 // New modes go at the end so saved settings keep their meaning.
-enum Mode : uint8_t { MODE_AUTO = 0, MODE_CLOCK, MODE_MESSAGE, MODE_COUNTDOWN, MODE_ART, MODE_WEATHER, MODE_BASIL, MODE_COUNT };
-static const char* const MODE_NAMES[MODE_COUNT] = {"Auto", "Clock", "Message", "Countdown", "Art", "Weather", "Basil"};
+enum Mode : uint8_t { MODE_AUTO = 0, MODE_CLOCK, MODE_MESSAGE, MODE_COUNTDOWN, MODE_ART, MODE_WEATHER, MODE_BASIL, MODE_SCORES, MODE_TIMER, MODE_COUNT };
+static const char* const MODE_NAMES[MODE_COUNT] = {"Auto", "Clock", "Message", "Countdown", "Art", "Weather", "Basil", "Scores", "Timer"};
 
 // ---- Faces (screens), like watch faces: rotation, order, per-face options ----
-enum Screen : uint8_t { SCR_CLOCK, SCR_MESSAGE, SCR_COUNTDOWN, SCR_BASIL, SCR_ART, SCR_WEATHER, SCR_COUNT };
-static const char* const FACE_KEYS[SCR_COUNT] = {"clock", "message", "countdown", "basil", "art", "weather"};
-static const char* const FACE_NAMES[SCR_COUNT] = {"Clock", "Message", "Countdown", "Basil", "Art", "Weather"};
-static const uint8_t FACE_MODE[SCR_COUNT] = {MODE_CLOCK, MODE_MESSAGE, MODE_COUNTDOWN, MODE_BASIL, MODE_ART, MODE_WEATHER};
+enum Screen : uint8_t { SCR_CLOCK, SCR_MESSAGE, SCR_COUNTDOWN, SCR_BASIL, SCR_ART, SCR_WEATHER, SCR_SCORES, SCR_TIMER, SCR_COUNT };
+static const char* const FACE_KEYS[SCR_COUNT] = {"clock", "message", "countdown", "basil", "art", "weather", "scores", "timer"};
+static const char* const FACE_NAMES[SCR_COUNT] = {"Clock", "Message", "Countdown", "Basil", "Art", "Weather", "Scores", "Timer"};
+static const uint8_t FACE_MODE[SCR_COUNT] = {MODE_CLOCK, MODE_MESSAGE, MODE_COUNTDOWN, MODE_BASIL, MODE_ART, MODE_WEATHER, MODE_SCORES, MODE_TIMER};
 
 // Option choices (index stored in Faces)
 struct NamedRGB { const char* name; uint32_t rgb; };
@@ -25,9 +25,9 @@ static const char* const ART_PALETTES[] = {"Ocean", "Sunset", "Forest", "Rainbow
 
 struct FaceCfg { uint8_t enabled; uint16_t dur; };  // in rotation, seconds on screen
 struct Faces {
-  uint8_t version = 3;
-  FaceCfg cfg[SCR_COUNT] = {{1, 30}, {1, 45}, {1, 30}, {1, 30}, {1, 30}, {1, 30}};  // at least 30 s each
-  uint8_t order[SCR_COUNT] = {SCR_CLOCK, SCR_WEATHER, SCR_MESSAGE, SCR_COUNTDOWN, SCR_BASIL, SCR_ART};
+  uint8_t version = 4;
+  FaceCfg cfg[SCR_COUNT] = {{1, 30}, {1, 45}, {1, 30}, {1, 30}, {1, 30}, {1, 30}, {1, 30}, {1, 30}};  // at least 30 s each
+  uint8_t order[SCR_COUNT] = {SCR_CLOCK, SCR_TIMER, SCR_SCORES, SCR_WEATHER, SCR_MESSAGE, SCR_COUNTDOWN, SCR_BASIL, SCR_ART};
   uint8_t clock24 = 0, clockColor = 0, clockStrip = 2;
   uint8_t wxTemp = 1;
   uint8_t msgSpeed = 1;
@@ -65,7 +65,22 @@ struct Settings {
   uint32_t msgTime = 0;      // when the message was set (epoch seconds)
 };
 
+// A game of a followed team (ledframe/scores) and a running kitchen timer (ledframe/timers)
+struct Game {
+  String away, home, awayScore, homeScore, detail;
+  uint32_t awayColor = 0, homeColor = 0;
+  char state = 'p';          // p = not started, i = in play, f = final
+  uint32_t expires = 0;      // epoch seconds; stale scores drop off if Home Assistant stops sending
+};
+struct KitchenTimer { String name; uint32_t end = 0, total = 0; };  // end = epoch seconds
+static const int MAX_GAMES = 4, MAX_TIMERS = 3;
+
 struct LiveData {
+  Game games[MAX_GAMES];
+  int gameCount = 0;
+  KitchenTimer timers[MAX_TIMERS];
+  int timerCount = 0;
+
   bool haveWeather = false;
   String cond;               // Home Assistant weather state, e.g. "rainy"
   float temp = NAN, hi = NAN, lo = NAN;

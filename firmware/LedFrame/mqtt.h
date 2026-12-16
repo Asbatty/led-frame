@@ -154,6 +154,10 @@ void publishDiag() {
   mqtt.publish(topic("diag").c_str(), s.c_str(), true);
 }
 
+uint32_t hexColor(const char* c) {
+  return strlen(c) == 7 && c[0] == '#' ? strtoul(c + 1, nullptr, 16) : 0x808080;
+}
+
 float numOr(JsonVariantConst v) { return v.is<float>() ? v.as<float>() : NAN; }
 
 void onMqtt(char* t, byte* payload, unsigned int len) {
@@ -185,6 +189,41 @@ void onMqtt(char* t, byte* payload, unsigned int len) {
     return;
   }
 
+  // [{"a":"GB","h":"CHI","as":"24","hs":"17","ac":"#ffb612","hc":"#c83803","s":"i","d":"4:21 - 3RD","x":epoch}]
+  if (tp == topic("scores")) {
+    JsonDocument d;
+    L.gameCount = 0;
+    if (deserializeJson(d, p)) return;
+    for (JsonObjectConst g : d.as<JsonArrayConst>()) {
+      if (L.gameCount >= MAX_GAMES) break;
+      Game& o = L.games[L.gameCount++];
+      o.away = String(g["a"] | "").substring(0, 4);
+      o.home = String(g["h"] | "").substring(0, 4);
+      o.awayScore = String(g["as"] | "").substring(0, 3);
+      o.homeScore = String(g["hs"] | "").substring(0, 3);
+      o.detail = upper(String(g["d"] | "")).substring(0, 16);
+      o.awayColor = hexColor(g["ac"] | "");
+      o.homeColor = hexColor(g["hc"] | "");
+      o.state = (g["s"] | "p")[0];
+      o.expires = g["x"] | 0UL;
+    }
+    return;
+  }
+  // [{"n":"Simmer","e":end epoch,"t":total seconds}]
+  if (tp == topic("timers")) {
+    JsonDocument d;
+    L.timerCount = 0;
+    if (deserializeJson(d, p)) return;
+    for (JsonObjectConst g : d.as<JsonArrayConst>()) {
+      if (L.timerCount >= MAX_TIMERS) break;
+      KitchenTimer& o = L.timers[L.timerCount++];
+      o.name = String(g["n"] | "TIMER");
+      o.end = g["e"] | 0UL;
+      o.total = g["t"] | 0UL;
+    }
+    return;
+  }
+
   JsonDocument patch;
   if (tp.startsWith("ledframe/rot_") && tp.endsWith("/set")) {  // face rotation switch
     String key = tp.substring(13, tp.length() - 4);
@@ -209,7 +248,7 @@ void mqttSetup() {
   char id[20];
   snprintf(id, sizeof id, "ledframe_%02x%02x%02x", mac[3], mac[4], mac[5]);
   devId = id;
-  mqtt.setBufferSize(6144);  // discovery payload is ~4 KB
+  mqtt.setBufferSize(8192);  // discovery payload is ~5 KB
   mqtt.setKeepAlive(30);
   mqtt.setSocketTimeout(5);
   mqtt.setCallback(onMqtt);
@@ -234,6 +273,8 @@ void mqttLoop() {
     mqtt.subscribe(topic("restart").c_str());
     mqtt.subscribe(topic("weather").c_str());
     mqtt.subscribe(topic("basil").c_str());
+    mqtt.subscribe(topic("scores").c_str());
+    mqtt.subscribe(topic("timers").c_str());
     mqtt.subscribe("homeassistant/status");
     publishDiscovery();
     mqtt.publish(topic("status").c_str(), "online", true);
